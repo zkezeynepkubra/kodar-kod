@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arı Vızvız Kodlama Oyunu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;700&display=swap');
+        body { font-family: 'Quicksand', sans-serif; -webkit-tap-highlight-color: transparent; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .grid-cell { transition: all 0.2s; }
+        .bee-move { transition: all 0.4s ease-in-out; }
+    </style>
+</head>
+<body class="bg-yellow-50 min-h-screen flex flex-col items-center p-4 select-none">
+
+    <!-- Üst Bilgi Çubuğu -->
+    <div class="w-full max-w-md flex justify-between items-center mb-4 bg-white p-4 rounded-2xl shadow-sm border-2 border-yellow-200">
+        <div class="flex items-center gap-2">
+            <div class="bg-yellow-400 p-2 rounded-lg">
+                <i data-lucide="trophy" class="text-white w-6 h-6"></i>
+            </div>
+            <div>
+                <p class="text-[10px] text-gray-500 font-bold uppercase">Bölüm</p>
+                <p id="level-display" class="text-xl font-black text-yellow-600 leading-none">1 / 15</p>
+            </div>
+        </div>
+        <h1 id="level-title" class="text-lg font-bold text-gray-700">Düz Yol</h1>
+    </div>
+
+    <!-- Mesaj Paneli -->
+    <div id="status-message" class="w-full max-w-md mb-4 p-4 rounded-xl text-center font-bold text-lg shadow-sm border-2 bg-blue-100 text-blue-700 border-blue-200">
+        Arı Vızvız'ı çiçeğe götür!
+    </div>
+
+    <!-- Oyun Alanı -->
+    <div class="relative bg-green-500 p-3 rounded-[2rem] shadow-2xl border-b-8 border-green-700 mb-6">
+        <div id="grid-container" class="grid grid-cols-5 gap-1">
+            <!-- Kareler JS ile buraya dolacak -->
+        </div>
+    </div>
+
+    <!-- Komut Kuyruğu -->
+    <div id="command-queue" class="w-full max-w-md bg-white p-4 rounded-2xl shadow-inner mb-6 min-h-[80px] flex items-center gap-2 overflow-x-auto border-2 border-gray-100 no-scrollbar">
+        <p id="empty-hint" class="text-gray-300 italic w-full text-center font-medium">Yolu çizmek için oklara dokun!</p>
+    </div>
+
+    <!-- Kontrol Paneli -->
+    <div class="w-full max-w-md grid grid-cols-2 gap-4">
+        <!-- Yön Tuşları -->
+        <div class="grid grid-cols-3 gap-2">
+            <div></div>
+            <button onclick="addCommand('UP')" class="h-14 bg-white border-b-4 border-gray-300 active:border-b-0 active:translate-y-1 rounded-2xl flex items-center justify-center text-blue-600 shadow-md"><i data-lucide="arrow-up"></i></button>
+            <div></div>
+            <button onclick="addCommand('LEFT')" class="h-14 bg-white border-b-4 border-gray-300 active:border-b-0 active:translate-y-1 rounded-2xl flex items-center justify-center text-blue-600 shadow-md"><i data-lucide="arrow-left"></i></button>
+            <button onclick="addCommand('DOWN')" class="h-14 bg-white border-b-4 border-gray-300 active:border-b-0 active:translate-y-1 rounded-2xl flex items-center justify-center text-blue-600 shadow-md"><i data-lucide="arrow-down"></i></button>
+            <button onclick="addCommand('RIGHT')" class="h-14 bg-white border-b-4 border-gray-300 active:border-b-0 active:translate-y-1 rounded-2xl flex items-center justify-center text-blue-600 shadow-md"><i data-lucide="arrow-right"></i></button>
+        </div>
+
+        <!-- Eylem Tuşları -->
+        <div class="flex flex-col gap-2">
+            <button id="action-btn" onclick="handleAction()" class="flex-1 bg-yellow-500 border-b-4 border-yellow-700 text-white font-black text-xl rounded-3xl shadow-lg active:scale-95 flex items-center justify-center gap-2">
+                <span>BAŞLA</span> <i data-lucide="play" fill="currentColor"></i>
+            </button>
+            <button onclick="clearCommands()" class="h-12 bg-gray-200 border-b-4 border-gray-400 text-gray-600 rounded-xl flex items-center justify-center gap-2 font-bold active:scale-95 active:border-b-0">
+                <i data-lucide="rotate-ccw" class="w-5 h-5"></i> SİL
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const GRID_SIZE = 5;
+        const LEVELS = [
+            { id: 1, start: [0, 0], end: [0, 2], obs: [], title: "Düz Yol" },
+            { id: 2, start: [0, 0], end: [2, 0], obs: [], title: "Aşağıya İniş" },
+            { id: 3, start: [0, 0], end: [2, 2], obs: [], title: "Çapraz Hedef" },
+            { id: 4, start: [4, 0], end: [0, 0], obs: [], title: "Yukarı Tırmanış" },
+            { id: 5, start: [0, 0], end: [4, 4], obs: [], title: "Uzun Yolculuk" },
+            { id: 6, start: [0, 0], end: [2, 2], obs: [[1, 1]], title: "İlk Engel" },
+            { id: 7, start: [0, 0], end: [0, 4], obs: [[0, 2]], title: "Ağın Etrafından Geç" },
+            { id: 8, start: [4, 4], end: [0, 0], obs: [[2, 2]], title: "Eve Dönüş" },
+            { id: 9, start: [0, 0], end: [4, 0], obs: [[2, 0]], title: "Kestirme Yok" },
+            { id: 10, start: [2, 0], end: [2, 4], obs: [[2, 2]], title: "Merkezden Geçiş" },
+            { id: 11, start: [0, 0], end: [4, 4], obs: [[1, 1], [3, 3]], title: "Çifte Engel" },
+            { id: 12, start: [0, 4], end: [4, 0], obs: [[2, 2], [1, 3]], title: "Zikzak Vakti" },
+            { id: 13, start: [0, 2], end: [4, 2], obs: [[1, 2], [3, 2]], title: "Dar Geçit" },
+            { id: 14, start: [0, 0], end: [4, 4], obs: [[0, 1], [1, 0], [2, 2]], title: "Köşeye Sıkışma" },
+            { id: 15, start: [2, 2], end: [0, 0], obs: [[1, 1], [1, 2], [2, 1]], title: "Büyük Final!" }
+        ];
+
+        let currentIdx = 0;
+        let commands = [];
+        let isMoving = false;
+        let gameState = 'playing'; // 'playing', 'won'
+
+        function initLevel() {
+            const level = LEVELS[currentIdx];
+            const container = document.getElementById('grid-container');
+            container.innerHTML = '';
+            
+            document.getElementById('level-display').innerText = `${currentIdx + 1} / 15`;
+            document.getElementById('level-title').innerText = level.title;
+            
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = "w-14 h-14 sm:w-16 sm:h-16 bg-green-400 rounded-xl flex items-center justify-center text-3xl border border-green-300 shadow-inner relative";
+                    cell.id = `cell-${r}-${c}`;
+                    
+                    if (r === level.start[0] && c === level.start[1]) {
+                        cell.innerHTML = '<i data-lucide="home" class="text-green-700 w-8 h-8 opacity-30"></i>';
+                    }
+                    if (level.obs.some(o => o[0] === r && o[1] === c)) {
+                        cell.innerText = '🕸️';
+                    }
+                    if (r === level.end[0] && c === level.end[1]) {
+                        cell.innerHTML = '<span class="animate-bounce inline-block">🌻</span>';
+                    }
+                    container.appendChild(cell);
+                }
+            }
+            updateBee(level.start);
+            lucide.createIcons();
+        }
+
+        function updateBee(pos) {
+            // Önceki arıyı sil
+            document.querySelectorAll('.bee').forEach(el => el.remove());
+            const cell = document.getElementById(`cell-${pos[0]}-${pos[1]}`);
+            const bee = document.createElement('div');
+            bee.className = "bee absolute inset-0 flex items-center justify-center z-20 scale-125 drop-shadow-lg bee-move";
+            bee.innerText = '🐝';
+            cell.appendChild(bee);
+        }
+
+        function addCommand(dir) {
+            if (isMoving || gameState === 'won' || commands.length >= 10) return;
+            commands.push(dir);
+            renderCommands();
+        }
+
+        function renderCommands() {
+            const container = document.getElementById('command-queue');
+            const hint = document.getElementById('empty-hint');
+            
+            if (commands.length > 0) {
+                hint.classList.add('hidden');
+            } else {
+                hint.classList.remove('hidden');
+            }
+
+            container.innerHTML = hint.outerHTML; // Hint'i koru
+            commands.forEach(cmd => {
+                const div = document.createElement('div');
+                div.className = "flex-shrink-0 bg-blue-500 p-2 rounded-xl text-white shadow-md";
+                const icon = cmd === 'UP' ? 'arrow-up' : cmd === 'DOWN' ? 'arrow-down' : cmd === 'LEFT' ? 'arrow-left' : 'arrow-right';
+                div.innerHTML = `<i data-lucide="${icon}" style="width:24px; height:24px"></i>`;
+                container.appendChild(div);
+            });
+            lucide.createIcons();
+        }
+
+        function clearCommands() {
+            if (isMoving) return;
+            commands = [];
+            gameState = 'playing';
+            renderCommands();
+            initLevel();
+            updateStatus('Arı Vızvız\'ı çiçeğe götür!', 'blue');
+            const btn = document.getElementById('action-btn');
+            btn.innerHTML = '<span>BAŞLA</span> <i data-lucide="play" fill="currentColor"></i>';
+            lucide.createIcons();
+        }
+
+        function updateStatus(msg, color) {
+            const panel = document.getElementById('status-message');
+            panel.innerText = msg;
+            panel.className = `w-full max-w-md mb-4 p-4 rounded-xl text-center font-bold text-lg shadow-sm border-2 bg-${color}-100 text-${color}-700 border-${color}-200`;
+        }
+
+        async function handleAction() {
+            if (gameState === 'won') {
+                currentIdx++;
+                if (currentIdx >= LEVELS.length) currentIdx = 0;
+                clearCommands();
+                return;
+            }
+            
+            if (commands.length === 0 || isMoving) return;
+            
+            isMoving = true;
+            let pos = [...LEVELS[currentIdx].start];
+            
+            for (let cmd of commands) {
+                if (cmd === 'UP') pos[0]--;
+                if (cmd === 'DOWN') pos[0]++;
+                if (cmd === 'LEFT') pos[1]--;
+                if (cmd === 'RIGHT') pos[1]++;
+
+                // Hata kontrolü
+                if (pos[0] < 0 || pos[0] >= GRID_SIZE || pos[1] < 0 || pos[1] >= GRID_SIZE) {
+                    updateStatus('Eyvah! Bahçenin dışına çıktık.', 'red');
+                    isMoving = false;
+                    return;
+                }
+
+                if (LEVELS[currentIdx].obs.some(o => o[0] === pos[0] && o[1] === pos[1])) {
+                    updateStatus('Örümcek ağına takıldık! Tekrar dene.', 'red');
+                    isMoving = false;
+                    return;
+                }
+
+                updateBee(pos);
+                await new Promise(r => setTimeout(r, 500));
+            }
+
+            const goal = LEVELS[currentIdx].end;
+            if (pos[0] === goal[0] && pos[1] === goal[1]) {
+                gameState = 'won';
+                updateStatus('Harika! Arı Vızvız çiçeğe ulaştı.', 'green');
+                const btn = document.getElementById('action-btn');
+                btn.className = btn.className.replace('yellow', 'green');
+                btn.innerHTML = '<span>SIRADAKİ</span> <i data-lucide="chevron-right"></i>';
+                lucide.createIcons();
+            } else {
+                updateStatus('Çiçeğe ulaşamadık. Biraz daha ok ekle!', 'red');
+            }
+            isMoving = false;
+        }
+
+        // Başlat
+        window.onload = initLevel;
+    </script>
+</body>
+</html>
